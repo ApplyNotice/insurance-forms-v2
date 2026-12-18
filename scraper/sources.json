@@ -25,5 +25,160 @@
       "保單服務": "保單管理",
       "提取保單款項": "保單管理"
     }
+  },
+  {
+    "company": "AXA",
+    "name": "安盛 AXA",
+    "pages": [
+      {"url": "https://www.axa.com.hk/zh/downloads/frequently-used-forms/details", "category": "保單管理"},
+      {"url": "https://www.axa.com.hk/zh/downloads/life-and-savings/details", "category": "保單管理"},
+      {"url": "https://www.axa.com.hk/zh/downloads/critical-illness/details", "category": "賠償"},
+      {"url": "https://www.axa.com.hk/zh/downloads/medical/details", "category": "賠償"},
+      {"url": "https://www.axa.com.hk/zh/downloads/accident-and-disability/details", "category": "賠償"},
+      {"url": "https://www.axa.com.hk/zh/downloads/investment-linked/details", "category": "投資相連"},
+      {"url": "https://www.axa.com.hk/zh/downloads/general-insurance/details", "category": "一般保險"},
+      {"url": "https://www.axa.com.hk/zh/downloads/employee-benefits/details", "category": "團體保險"}
+    ],
+    "require_form_word": true,
+    "title_from_previous": true,
+    "exclude": [
+      "説明書",
+      "說明書",
+      "小冊子",
+      "單張",
+      "保費表",
+      "名單",
+      "條款及細則",
+      "服務簡介",
+      "注意事項",
+      "brochure"
+    ],
+    "path_categories": {},
+    "category_map": {},
+    "title_rules": [
+      {
+        "match": "稅務居民|自我證明|自證證明|稅收合規|稅收遵從|FATCA|CRS|Taxpayer|Tax Withholding|非金融外國實體|非營利組織聲明|美國地址",
+        "to": "稅務申報"
+      },
+      {
+        "match": "直接付款授權|自動轉帳|自動轉賬|信用卡付款授權|第三者付款|電滙|保費繳付|繳付保費|保費預存|繳費指示|付款方式",
+        "to": "保費繳付",
+        "from": ["保單管理"]
+      },
+      {
+        "match": "索償|理賠|賠償申請|賠償表",
+        "to": "賠償",
+        "from": ["保單管理"]
+      }
+    ]
+  },
+  {
+    "company": "CTF",
+    "name": "周大福 CTF",
+    "pages": [
+      "https://www.ctflife.com.hk/tc/support/download"
+    ],
+    "exclude": [
+      "/products/",
+      "brochure",
+      "guide",
+      "faq"
+    ],
+    "path_categories": {},
+    "category_map": {
+      "繳付服務": "保費繳付"
+    },
+    "title_rules": [
+      {
+        "match": "稅務居民|自我證明|自證證明|稅收合規|稅收遵從|FATCA|CRS|Taxpayer|Tax Withholding|非金融外國實體|非營利組織聲明|美國地址",
+        "to": "稅務申報"
+      },
+      {
+        "match": "直接付款授權|自動轉帳|自動轉賬|信用卡付款授權|第三者付款|電滙|保費繳付|繳付保費|保費預存|繳費指示|付款方式",
+        "to": "保費繳付",
+        "from": ["保單管理"]
+      },
+      {
+        "match": "索償|理賠|賠償申請|賠償表",
+        "to": "賠償",
+        "from": ["保單管理"]
+      }
+    ]
+  },
+  {
+    "company": "PRU",
+    "name": "保誠 Prudential",
+    "pages": [
+      "https://www.prudential.com.hk/tc/claims-and-services/tools/download-library/"
+    ],
+    "exclude": [
+      "/guide/",
+      "sample"
+    ],
+    "title_from_previous": true,
+    "category_heading_class": "cmp-tabs__tabpanel-title",
+    "path_categories": {},
+    "category_map": {
+      "自助服務": "保單管理",
+      "保單服務": "保單管理",
+      "人壽及健康保險理賠": "賠償",
+      "危疾保險理賠申請書第二部份 (醫療報告)": "賠償",
+      "一般保險理賠": "一般保險",
+      "一般保險保單服務": "一般保險",
+      "一般保險自助服務": "一般保險"
+    },
+    "title_rules": [
+      {
+        "match": "稅務居民|自我證明|自證證明|稅收合規|稅收遵從|FATCA|CRS|Taxpayer|Tax Withholding|非金融外國實體|非營利組織聲明|美國地址",
+        "to": "稅務申報"
+      },
+      {
+        "match": "直接付款授權|自動轉帳|自動轉賬|信用卡付款授權|第三者付款|電滙|保費繳付|繳付保費|保費預存|繳費指示|付款方式",
+        "to": "保費繳付",
+        "from": ["保單管理"]
+      },
+      {
+        "match": "索償|理賠|賠償申請|賠償表",
+        "to": "賠償",
+        "from": ["保單管理"]
+      }
+    ]
+  },
+  {
+    "company": "FWD",
+    "name": "富衛 FWD",
+    "json_payload": "__NEXT_DATA__",
+    "pages": [
+      {"url": "https://www.fwd.com.hk/zh/support/", "category": "保費繳付"},
+      {"url": "https://www.fwd.com.hk/zh/support/policy-management/", "category": "保單管理"},
+      {"url": "https://www.fwd.com.hk/zh/claims-details/medical-insurance/", "category": "賠償"},
+      {"url": "https://www.fwd.com.hk/zh/claims-details/critical-Illness-claims/", "category": "賠償"},
+      {"url": "https://www.fwd.com.hk/zh/claims-details/accident-insurance/", "category": "賠償"},
+      {"url": "https://www.fwd.com.hk/zh/claims-details/permanent-disability/", "category": "賠償"},
+      {"url": "https://www.fwd.com.hk/zh/claims-details/death/", "category": "賠償"}
+    ],
+    "title_from_previous": true,
+    "exclude": [
+      "guide",
+      "faq"
+    ],
+    "path_categories": {},
+    "category_map": {},
+    "title_rules": [
+      {
+        "match": "稅務居民|自我證明|自證證明|稅收合規|稅收遵從|FATCA|CRS|Taxpayer|Tax Withholding|非金融外國實體|非營利組織聲明|美國地址",
+        "to": "稅務申報"
+      },
+      {
+        "match": "直接付款授權|自動轉帳|自動轉賬|信用卡付款授權|第三者付款|電滙|保費繳付|繳付保費|保費預存|繳費指示|付款方式",
+        "to": "保費繳付",
+        "from": ["保單管理"]
+      },
+      {
+        "match": "索償|理賠|賠償申請|賠償表",
+        "to": "賠償",
+        "from": ["保單管理"]
+      }
+    ]
   }
 ]

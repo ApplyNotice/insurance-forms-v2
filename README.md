@@ -7,17 +7,17 @@
 
 ---
 
-## 目前狀態（S4：每天自動更新）
+## 目前狀態（S5：五家來源、435 份表格）
 
 | 有了 | 還沒有 |
 |---|---|
-| `docs/forms.json`：**AIA 178 份真實表格** + 3 筆示範資料，全部通過 `--strict-id` | 其餘 7 家來源（S5） |
+| `docs/forms.json`：**435 份真實表格、5 家**（AIA 178、AXA 99、PRU 102、CTF 37、FWD 19），全部通過 `--strict-id` | 明台（GENERALI）、宏利（MANULIFE）官網擋機器人，暫不接入 |
 | `scraper/scrape.py`：純 requests + bs4，逐份下載算 sha256，偵測改版 | 依服務查找（S6） |
 | `docs/index.html` + `style.css` + `app.js`：公司／分類篩選、搜尋、卡片、新版徽章、失敗橫幅 | 收藏、路由、PWA、深淺色開關（S7） |
-| `tests/`：**21 個測試**（解析行為 + 資料契約），fixture 是官網 HTML 快照 | 公司 logo、`manifest`、Service Worker（S7） |
+| `tests/`：**33 個測試**（解析行為 + 資料契約），fixture 是四家官網 HTML 快照 | 公司 logo、`manifest`、Service Worker（S7） |
 | `tools/validate_forms.py`：契約驗證器（0 錯 0 警） | |
 | `.github/workflows/update.yml`：每天 06:17 HKT 自動跑測試、爬蟲、驗證、commit | |
-| git 倉庫與第一個基線 commit | |
+| git 倉庫、基線 commit、bot 已實跑成功一次 | |
 
 ```
 insurance-forms-v2/
@@ -30,9 +30,10 @@ insurance-forms-v2/
 ├── scraper/
 │   ├── sources.json          # 要抓哪幾家、怎麼抓
 │   ├── scrape.py             # 抓清單 → 下載算 sha256 → 跟舊資料對比 → 寫 forms.json
-│   └── fixtures/             # 官網 HTML 快照（aia-forms-individuals.html）
+│   └── fixtures/             # 官網 HTML 快照（AIA / AXA / CTF / PRU 各一份）
 ├── tests/
-│   ├── test_extract.py       # 解析行為：178 份、標題、分類、id
+│   ├── test_extract.py       # AIA 解析行為：178 份、標題、分類、id
+│   ├── test_sources_s5.py    # AXA / CTF / PRU / FWD 四家的解析行為
 │   └── test_contract.py      # forms.json 契約、sources.json 分類值
 ├── docs/                     # ← 這個目錄就是線上網站，不要放雜物
 │   ├── index.html            # 只有骨架與語意標籤（沒有內聯 CSS/JS）
@@ -226,27 +227,60 @@ python -m http.server 8765
 | `require_form_word` | 標題必須含「表／書／申請…」才收（過濾說明書、小冊子） |
 | `title_from_previous` | 最後手段：取連結前面最近的文字當標題 |
 | `title_rules` | `[{match, to, from?}]` 依標題關鍵字改分類 |
+| `json_payload` | 表格清單不在 DOM 裡時，從 `<script id="…">` 的 JSON 挖出來（目前只有 FWD 用 `__NEXT_DATA__`） |
 
 ---
 
-## 怎麼驗收 S0
+## S5：五家來源怎麼接的
+
+| 公司 | 份數 | 官網結構 | 靠哪幾個旋鈕 |
+|---|---|---|---|
+| 友邦 AIA | 178 | 一條長頁 + `h2` 分類 | `path_categories`、`category_map` |
+| 安盛 AXA | 99 | 8 個產品分類頁 | `pages[].category`、`require_form_word`、`title_from_previous`、`title_rules` |
+| 保誠 PRU | 102 | `<tr><td>名稱</td><td><a>下載表格</a></td></tr>` | `category_heading_class`、`title_from_previous` |
+| 周大福 CTF | 37 | 單頁、分類寫在區塊標題 | `category_map`、`exclude` |
+| 富衛 FWD | 19 | **DOM 上沒有任何 PDF 連結**，清單在 `__NEXT_DATA__` 的 JSON 裡 | `json_payload`、`pages[].category` |
+
+三家原本接不進來，處理方式：
+
+- **AXA**：同一頁有「下載」按鈕排在表格名稱**前面**，先到先得會把上一列的標題配錯 →
+  改成兩趟掃描（先收集整頁能講出名字的連結文字），再加 `require_form_word` 濾掉說明書、小冊子。
+- **PRU**：分類標題不是 `<h2>` 而是 `h3.cmp-tabs__tabpanel-title`；表格名稱在左邊的 `<td>`、
+  連結文字永遠是「下載表格」→ `category_heading_class` + `title_from_previous`。
+- **FWD**：整頁 HTML 一個 `.pdf` 連結都沒有（`<a>` 全是 JavaScript 路由），
+  真正的清單在 Next.js 的 `__NEXT_DATA__` JSON 裡，而且是一堆跳脫過的 HTML 片段 →
+  新增 `json_payload`：把 JSON 裡含 `<a>` 與 `.pdf` 的字串接起來，再交給原本的解析流程。
+
+兩家接不了（不是我們的問題）：
+
+| 公司 | 狀況 |
+|---|---|
+| 明台 GENERALI | 官網 Cloudflare 挑戰頁，`requests` 403、無頭 Chrome 也只拿到 5 KB 的「Attention Required!」 |
+| 宏利 MANULIFE | 官網 Akamai 「Access Denied」350 B，`requests` 403，補齊 Chrome 的請求標頭也一樣 |
+
+要收這兩家，只有「在 CI 裡裝真正的瀏覽器（Playwright）去過挑戰」一條路，
+成本高、而且隨時會被再擋一次，所以先不接。少了 62 + 47 份，前端不會有任何錯誤提示。
+
+### 兩個順手改掉的行為
+
+1. **零星死連結不再拖垮整家公司**：官網自己刪檔（FWD 有 2 份回 422）不算「更新失敗」，
+   那兩筆帶著自己的 `error` 留在清單裡就好；只有「頁面抓不到」或「整頁 PDF 全失敗」才算失敗。
+2. **重複表格取比較專屬的分類**：一份表格常同時出現在「保單管理」頁和「索賠」頁，
+   先到先得會讓 21 份索償表變成保單管理 → 改成按專屬程度取（稅務申報 > 保費繳付 >
+   投資相連 > 團體保險 > 一般保險 > 賠償 > 保單管理）。
+
+### 怎麼驗收 S5
 
 ```powershell
 cd C:\Users\MY\Desktop\jason\TEST\insurance-forms-v2
-python tools\validate_forms.py
-python tools\validate_forms.py --strict-id   # 也應該通過：id = sha1(url)[:12]
+py -3.15 scraper\scrape.py --company AXA      # 單抓一家，約 1 分鐘
+py -3.15 -m pytest -q                          # 33 個測試
+py -3.15 tools\validate_forms.py --strict-id   # 契約驗證
+py -3.15 tools\check_sources.py                # 五家狀態
 ```
 
-應該看到「公司 4 家、表格 5 份」，結尾「結果：通過」，並提醒 3 個分類尚未使用。
-
-手動檢查清單：
-
-1. JSON 可解析、`schema_version=1`。
-2. 5 筆資料的 `category` 都在 7 個枚舉內、`company` 都在 `sources` 裡。
-3. 只有第 1 筆（AIA 醫療證明，`last_changed=2026-12-10`）在 30 天內改版 → 應顯示「新版」；其餘 4 筆不該有。
-4. HSBC 的 `sources[].ok=false` → 應觸發頂部「可能不是最新」的警告橫幅。
-5. 單份失敗的形態（`sha256: null` + `error`）目前沒有樣本，S1 做 UI 時要能處理；S2 跑真資料就會自然出現。
-6. `docs/` 內沒有任何暫存檔、原檔、`.bak`。
+期望：**435 份、5 家**（AIA 178、AXA 99、PRU 102、CTF 37、FWD 19），
+7 個分類都有資料，驗證器「結果：通過」、來源檢查「所有已接入的公司都更新成功」。
 
 ## 幾個不能破的約定
 
@@ -312,12 +346,12 @@ py -3.15 tools\validate_forms.py --strict-id
 `check_sources.py` 正常輸出：
 
 ```
-成功 1 家：友邦 AIA 178
-尚未接入 3 家：安盛 AXA、周大福 CTF、滙豐 HSBC
+成功 5 家：友邦 AIA 178、安盛 AXA 99、周大福 CTF 37、富衛 FWD 19、保誠 Prudential 102
 結果：所有已接入的公司都更新成功
 ```
 
-注意「尚未接入」和「失敗」是兩件不同的事：前者是 S0 留下的示範資料（`error` 以「本次未執行」開頭），不算問題；後者才會讓網站頂部跳警告橫幅，也才會在 Actions 掛黃標。
+「尚未接入」和「失敗」是兩件不同的事：前者是清單裡有那家公司但沒跑（`error` 以「本次未執行」開頭），
+不算問題；後者才會讓網站頂部跳警告橫幅，也才會在 Actions 掛黃標。
 
 ---
 
@@ -327,6 +361,7 @@ py -3.15 tools\validate_forms.py --strict-id
 - **S2（已完成）**：`scraper/scrape.py` 抓 AIA 178 份，逐份算 `sha256`；改版偵測、`first_seen/last_changed`、`ok=false` 橫幅都在這階段一起做完（原本排在 S3）。
 - **S3（已完成）**：`tests/` 21 個測試 + 官網 HTML fixture；`tools/save_fixture.py` 重存快照；已做變異測試確認「改壞會紅」。
 - **S4（已完成）**：`update.yml` 每天 06:17（HKT）跑 pytest → 爬蟲 → 契約驗證 → `check_sources.py` → 有變動才 commit；已 `git init` 建立基線。
-- **S5**：按難度把來源加到 8 家；每加一家先把 HTML 存進 `scraper/fixtures/`。
+- **S5（已完成，不含 HSBC）**：AIA 178 + AXA 99 + PRU 102 + CTF 37 + FWD 19 = **435 份**；
+  測試增加到 33 個；明台、宏利因官網機器人防護暫不接入（詳見上一節）。
 - **S6**：`services.json` + 依服務查找。
 - **S7**：hash 路由、收藏、PWA、深淺色、分享（用 Web Share／複製，不用 Telegram）。

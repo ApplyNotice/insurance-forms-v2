@@ -55,6 +55,14 @@ LANG_NOTE = re.compile(r"\s*[–\-—]\s*(繁體中文\s*[/／]\s*英文|英文\
 CJK_RE = re.compile(r"[一-鿿]")
 HIDDEN_RE = re.compile(r"visuallyhidden|visually-hidden|sr-only|screen-reader")
 
+# 各家官網把「一列」包起來的 class 名稱各不相同（row / item / list-item…）
+ROW_RE = re.compile(r"(?:\b|[-_])(row|item|list-item|list__item)(?:\b|[-_])", re.I)
+
+# 標題要含這些字才算「表格」（用來濾掉說明書、小冊子、產品單張）
+FORM_WORD_RE = re.compile(
+    r"表|書|申請|授權|聲明|申報|報告|通知|證明|補充|form|application|declaration|authori|request|notice|claim",
+    re.I)
+
 
 # ---------------------------------------------------------------- 小工具
 
@@ -94,11 +102,49 @@ def form_id(url: str) -> str:
 
 # ---------------------------------------------------------------- 解析（純函數）
 
-def title_of(a: Tag, url: str) -> str:
-    """取表格名稱：連結文字 → title/aria-label → 檔名。"""
+def prev_text(a: Tag) -> str:
+    """連結本身沒有可用文字時，去同一列的其他位置找標題。
+
+    保誠（PRU）：<tr><td>表格名稱</td><td><a>下載表格</a></td></tr>
+    這種情況標題在左邊那一格，不會跑。
+    """
+    tr = a.find_parent("tr")
+    if tr is not None:
+        for cell in tr.find_all("td"):
+            if cell.find("a", href=lambda h: h and ".pdf" in h.lower()) is not None:
+                continue
+            t = clean(cell.get_text(" "))
+            if 4 <= len(t) <= 200 and not is_generic(t):
+                return t
+
+    # 沒有 table 的網站：只在「同一列」的容器裡找，不要跨到上一列去
+    row = a.find_parent(class_=ROW_RE)
+    if row is None:
+        return ""
+    for el in row.find_all(["a", "span", "p", "div"]):
+        if el is a or el.find_parent("a") is a:
+            continue
+        if el.find("a") is not None:
+            continue
+        t = clean(el.get_text(" "))
+        if 4 <= len(t) <= 200 and not is_generic(t):
+            return t
+    return ""
+
+
+def title_of(a: Tag, url: str, source: dict) -> str:
+    """取表格名稱：連結文字 → 同列其他儲存格 → title/aria-label → 檔名。"""
     text = clean(a.get_text(" "))
-    if (len(text) >= 4 or (CJK_RE.search(text) and len(text) >= 2)) and not is_generic(text):
+    usable = (len(text) >= 4 or (CJK_RE.search(text) and len(text) >= 2)) and not is_generic(text)
+
+    if not usable and source.get("title_from_previous"):
+        prev = prev_text(a)
+        if prev:
+            text, usable = prev, True
+
+    if usable:
         return tidy_title(text)
+
     for attr in ("title", "aria-label", "data-title"):
         v = clean(a.get(attr) or "")
         if (len(v) >= 4 and not is_generic(v) and not v.lower().endswith(".pdf")
@@ -109,48 +155,134 @@ def title_of(a: Tag, url: str) -> str:
 
 
 def category_of(a: Tag, url: str, source: dict) -> str:
-    """分類優先序：網址路徑 → 最近的標題 → 失敗就用「一般保險」。"""
+    """分類優先序：網址路徑 → 指定 class 的標題 → 最近的標題 → 失敗就用「一般保險」。"""
     low = url.lower()
     for key, name in source.get("path_categories", {}).items():
         if key.lower() in low:
             return name if name in CATEGORIES else FALLBACK_CATEGORY
 
     cmap = source.get("category_map", {})
+    names = []
+
+    # 有些官網的分類不是 <h2>，而是帶特定 class 的元素（例如保誠的 tab 標題）
+    cls = source.get("category_heading_class")
+    if cls:
+        el = a.find_previous(class_=cls)
+        if el is not None and clean(el.get_text(" ")):
+            names.append(clean(el.get_text(" ")))
+
     heading = a.find_previous(["h2", "h3", "h4", "h5"])
     if heading is not None:
-        name = clean(heading.get_text(" "))
-        if 2 <= len(name) <= 60:
-            if name in cmap:
-                return cmap[name] if cmap[name] in CATEGORIES else FALLBACK_CATEGORY
-            if name in CATEGORIES:
-                return name
+        names.append(clean(heading.get_text(" ")))
+
+    for name in names:
+        if not (2 <= len(name) <= 80):
+            continue
+        if name in cmap:
+            return cmap[name] if cmap[name] in CATEGORIES else FALLBACK_CATEGORY
+        if name in CATEGORIES:
+            return name
     return FALLBACK_CATEGORY
 
 
+def apply_title_rules(title: str, category: str, source: dict) -> str:
+    """依標題關鍵字改分類。from 有寫就只在原本屬於那些分類時才改。"""
+    for rule in source.get("title_rules") or []:
+        limit = rule.get("from")
+        if limit and category not in limit:
+            continue
+        if re.search(rule.get("match", ""), title, re.I):
+            to = rule.get("to")
+            if to in CATEGORIES:
+                return to
+    return category
+
+
+def payload_html(html_text: str, script_id: str) -> str:
+    """有些網站（Next.js）把表格清單放在 <script id="__NEXT_DATA__"> 的 JSON 裡，
+    DOM 上根本沒有這些連結。把 JSON 裡所有含 <a> 與 .pdf 的字串接起來，
+    當成一頁 HTML 交給後面的解析流程。"""
+    m = re.search(
+        r'<script[^>]*id="%s"[^>]*>(.*?)</script>' % re.escape(script_id),
+        html_text, re.S)
+    if not m:
+        return html_text
+    try:
+        data = json.loads(m.group(1))
+    except json.JSONDecodeError:
+        return html_text
+
+    frags: list[str] = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+        elif isinstance(node, str) and "<a" in node and ".pdf" in node.lower():
+            frags.append(node)
+
+    walk(data)
+    return "".join(frags) if frags else html_text
+
+
 def extract(html_text: str, page_url: str, source: dict) -> list[dict]:
-    """把一頁 HTML 變成 [{url, title, category}]，同一個網址只留一筆。"""
+    """把一頁 HTML 變成 [{url, title, category}]，同一個網址只留一筆。
+
+    分兩趟掃：
+    第一趟收集「同一個 PDF」的所有連結文字。很多官網一份表格有兩個連結
+    （一個是圖示按鈕寫「下載」，一個是文字連結寫真正名稱），
+    所以要先知道整頁哪個連結講得出名字，再回頭補給按鈕那一個。
+    """
+    if source.get("json_payload"):
+        html_text = payload_html(html_text, source["json_payload"])
     soup = BeautifulSoup(html_text, "html.parser")
     for el in soup.find_all(class_=HIDDEN_RE):      # 螢幕閱讀器專用的隱藏字
         el.decompose()
 
-    include = [x.lower() for x in source.get("include", [])]
-    exclude = [x.lower() for x in source.get("exclude", [])]
-    found: dict[str, dict] = {}
-
+    anchors: list[tuple[Tag, str]] = []
+    texts: dict[str, str] = {}
     for a in soup.find_all("a", href=True):
         href = a["href"].strip()
         if href.startswith(("javascript:", "mailto:", "tel:")):
             continue
         url = urljoin(page_url, href).split("#")[0]
-        if ".pdf" not in url.lower() or url in found:
+        if ".pdf" not in url.lower():
             continue
-        title = title_of(a, url)
+        anchors.append((a, url))
+        t = clean(a.get_text(" "))
+        if t and not is_generic(t) and len(t) >= 4 and url not in texts:
+            texts[url] = t
+
+    include = [x.lower() for x in source.get("include", [])]
+    exclude = [x.lower() for x in source.get("exclude", [])]
+    keep_cats = source.get("include_categories")
+    require_form = bool(source.get("require_form_word"))
+    from_prev = bool(source.get("title_from_previous"))
+    found: dict[str, dict] = {}
+
+    for a, url in anchors:
+        if url in found:
+            continue
+        title = tidy_title(texts[url]) if url in texts else ""
+        if not title and from_prev:
+            title = tidy_title(prev_text(a))
+        if not title:
+            title = title_of(a, url, source)
+
         hay = (url + " " + title).lower()
         if any(x in hay for x in exclude):
             continue
         if include and not any(x in hay for x in include):
             continue
-        found[url] = {"url": url, "title": title, "category": category_of(a, url, source)}
+        if require_form and not FORM_WORD_RE.search(title):
+            continue
+        category = apply_title_rules(title, category_of(a, url, source), source)
+        if keep_cats and category not in keep_cats:
+            continue
+        found[url] = {"url": url, "title": title, "category": category}
 
     return list(found.values())
 
@@ -239,6 +371,7 @@ def scrape_company(session, source, prev_forms, today, args):
     company, name = source["company"], source["name"]
     old = [f for f in prev_forms.values() if f["company"] == company]
     errors, items = [], []
+    explicit: set[str] = set()      # 由分頁設定直接指定分類的網址，落「一般保險」不算意外
 
     for page in source["pages"]:
         page_url = page["url"] if isinstance(page, dict) else page
@@ -255,16 +388,29 @@ def scrape_company(session, source, prev_forms, today, args):
         if page_cat:
             for it in page_items:
                 it["category"] = page_cat if page_cat in CATEGORIES else FALLBACK_CATEGORY
+                # 整頁指定分類會蓋掉 extract 判斷的結果，所以標題規則要在這之後再套一次
+                it["category"] = apply_title_rules(it["title"], it["category"], source)
+                explicit.add(it["url"])
         print(f"  {page_url} → {len(page_items)} 份")
         items.extend(page_items)
 
     # 多頁去重（同一份表格可能出現在兩個頁面）
-    uniq, seen_urls = [], set()
+    # 重複時取「比較專屬」的那個分類：官網常有「保單管理」頁順便列出索償表，
+    # 先到先得會讓索償表變成保單管理。越靠前越專屬。
+    rank = {c: i for i, c in enumerate(
+        ["稅務申報", "保費繳付", "投資相連", "團體保險", "一般保險", "賠償", "保單管理"])}
+
+    def specificity(cat: str) -> int:
+        return rank.get(cat, len(rank))
+
+    uniq: dict[str, dict] = {}
     for it in items:
-        if it["url"] not in seen_urls:
-            seen_urls.add(it["url"])
-            uniq.append(it)
-    items = uniq
+        cur = uniq.get(it["url"])
+        if cur is None:
+            uniq[it["url"]] = it
+        elif specificity(it["category"]) < specificity(cur["category"]):
+            cur["category"] = it["category"]
+    items = list(uniq.values())
 
     if args.limit:
         items = items[: args.limit]
@@ -316,9 +462,12 @@ def scrape_company(session, source, prev_forms, today, args):
         if i % 20 == 0:
             print(f"  … {i}/{len(items)}")
 
-    ok = not errors and failed == 0
+    # 頁面抓不到 = 整家瞎了，算失敗。
+    # 零星幾份 PDF 下載不到（官網自己把檔案刪了、CDN 回 422）不算整家失敗，
+    # 那幾筆會帶著自己的 error 留在清單裡，由 check_sources.py 匯總。
+    ok = not errors and failed < len(entries)
     if failed:
-        errors.append(f"{failed}/{len(items)} 份下載失敗")
+        print(f"  ⚠ {failed}/{len(entries)} 份 PDF 下載失敗（單筆記錄已標註，不影響整家狀態）")
     if args.limit:
         # --limit 只處理前 N 份，其餘的根本沒去看，不能算「下架」
         print(f"  合計 {len(entries)} 份（新增 {new}、改版 {changed}、失敗 {failed}）"
@@ -327,7 +476,8 @@ def scrape_company(session, source, prev_forms, today, args):
         removed = [f for f in old if f["id"] not in {e["id"] for e in entries}]
         print(f"  合計 {len(entries)} 份（新增 {new}、改版 {changed}、失敗 {failed}、下架 {len(removed)}）")
 
-    fell_back = [e["title"] for e in entries if e["category"] == FALLBACK_CATEGORY]
+    fell_back = [e["title"] for e in entries
+                 if e["category"] == FALLBACK_CATEGORY and e["url"] not in explicit]
     if fell_back:
         print(f"  ⚠ {len(fell_back)} 份歸不到具體分類，落入「{FALLBACK_CATEGORY}」：")
         for t in fell_back[:6]:
