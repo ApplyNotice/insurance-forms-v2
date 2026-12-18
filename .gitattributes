@@ -1,0 +1,11 @@
+# 統一換行，避免 Windows 的 CRLF 進到 CI 或網頁檔案
+* text=auto eol=lf
+
+# 二進位
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+
+# 官網 HTML 快照是測試樣本，不要被 diff 工具展開
+scraper/fixtures/*.html -diff linguist-generated

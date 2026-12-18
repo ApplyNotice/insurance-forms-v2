@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f2ed" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1016" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex">
+<title>保險表格查詢</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap hero-in">
+    <span class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M7 3.5h7.5L19 8v12.5H7z"/><path d="M14 3.5V8h4.5"/><path d="M10 12.5h6M10 16h4"/></svg>
+    </span>
+    <div>
+      <h1>保險表格查詢</h1>
+      <p class="tagline" id="tagline">載入中…</p>
+    </div>
+  </div>
+</header>
+
+<div class="sticky">
+  <div class="wrap sticky-in">
+    <form class="search" role="search" autocomplete="off" onsubmit="return false">
+      <svg class="i-search" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/>
+      </svg>
+      <input id="q" type="search" placeholder="搜尋表格，如：退保、受益人、FATCA"
+             aria-label="搜尋表格" enterkeyhint="search">
+      <button type="button" class="clear" id="clear" aria-label="清除搜尋" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
+      </button>
+    </form>
+
+    <div class="bar" id="bar" role="group" aria-label="依公司篩選"></div>
+    
+    <p class="meta" id="meta"></p>
+  </div>
+</div>
+
+<main class="wrap">
+
+  <!-- 某家公司上次抓取失敗時顯示 -->
+  <div id="warn"></div>
+
+  <!-- 分類篩選：貼著列表，不佔用黏頂空間 -->
+  <div class="catrow" id="catrow">
+    <span class="catrow-label">分類</span>
+    <div class="bar bar-cat" id="catbar" role="group" aria-label="依分類篩選"></div>
+  </div>
+
+  <div id="list" aria-live="polite"></div>
+</main>
+
+<footer class="ft">
+  <div class="wrap" id="ft"></div>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
