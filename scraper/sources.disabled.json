@@ -1,0 +1,54 @@
+{
+  "_note": [
+    "這裡放「已經寫好但暫時不接入」的來源設定。scrape.py 不會讀這個檔案，所以放進來等於停用。",
+    "要重新啟用：把 sources 裡的一筆搬回 sources.json（記得補逗號），再跑 py -3.15 scraper\\scrape.py --company <代碼> 驗一次。"
+  ],
+  "disabled_at": "2026-12-24",
+  "sources": [
+    {
+      "company": "GENERALI",
+      "name": "忠意 Generali",
+      "_disabled_reason": [
+        "2026-12-24 實測：整個 generali.com.hk 由 Cloudflare 硬封鎖（cf-mitigated: challenge）。",
+        "表格頁、英文版、首頁、robots.txt、sitemap.xml、連 /file-library/ 的 PDF 檔案全部 403。",
+        "本機真 Chrome（香港住宅 IP、獨立 profile、無頭）顯示「Sorry, you have been blocked」，不是可解的驗證頁。",
+        "結論：requests 加標頭、換 UA、開無頭瀏覽器、在 CI 裝 Playwright 都救不到；GitHub runner 是機房 IP，只會更差。",
+        "政策：不對抗對方的存取控制、不聯繫對方。等官網解除封鎖再議。",
+        "另：下面的 browser / wait_ms / category_ancestor_class 三個鍵，v2 的 scrape.py 仍未實作（v1 才有），重新啟用前要補。"
+      ],
+      "pages": [
+        "https://www.generali.com.hk/ZH_HK/claims_and_support/form"
+      ],
+      "browser": "headless",
+      "wait_ms": 6000,
+      "category_ancestor_class": "sub_content",
+      "exclude": [],
+      "path_categories": {},
+      "category_map": {
+        "個人人壽保險 - 保單服務表格": "保單管理",
+        "個人人壽保險 - 索償表格": "賠償",
+        "個人醫療保險 - 保單服務表格": "保單管理",
+        "個人醫療保險- 索償表格": "賠償",
+        "個人醫療保險 - 索償表格": "賠償",
+        "個人一般保險 - 索償表格": "一般保險",
+        "企業保險 - 索償表格": "團體保險"
+      },
+      "title_rules": [
+        {
+          "match": "稅務居民|自我證明|自證證明|稅收合規|稅收遵從|FATCA|CRS|Taxpayer|Tax Withholding|非金融外國實體|非營利組織聲明|美國地址",
+          "to": "稅務申報"
+        },
+        {
+          "match": "直接付款授權|自動轉帳|自動轉賬|信用卡付款授權|第三者付款|電滙|保費繳付|繳付保費|保費預存|繳費指示|付款方式",
+          "to": "保費繳付",
+          "from": ["保單管理"]
+        },
+        {
+          "match": "索償|理賠|賠償申請|賠償表",
+          "to": "賠償",
+          "from": ["保單管理"]
+        }
+      ]
+    }
+  ]
+}

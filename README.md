@@ -29,6 +29,7 @@ insurance-forms-v2/
 ├── .gitattributes            # 統一 LF 換行，避免 Windows 的 CRLF 影響 CI
 ├── scraper/
 │   ├── sources.json          # 要抓哪幾家、怎麼抓
+│   ├── sources.disabled.json # 寫好但停用的來源（scrape.py 不讀）
 │   ├── scrape.py             # 抓清單 → 下載算 sha256 → 跟舊資料對比 → 寫 forms.json
 │   └── fixtures/             # 官網 HTML 快照（AIA / AXA / CTF / PRU 各一份）
 ├── tests/
@@ -255,11 +256,18 @@ python -m http.server 8765
 
 | 公司 | 狀況 |
 |---|---|
-| 明台 GENERALI | 官網 Cloudflare 挑戰頁，`requests` 403、無頭 Chrome 也只拿到 5 KB 的「Attention Required!」 |
-| 宏利 MANULIFE | 官網 Akamai 「Access Denied」350 B，`requests` 403，補齊 Chrome 的請求標頭也一樣 |
+| 明台 GENERALI | **2026-12-14 起全站 Cloudflare 硬封鎖**：表格頁、英文版、首頁、`robots.txt`、`sitemap.xml`、連 `/file-library/` 的 PDF 都回 403（`cf-mitigated: challenge`）。本機真 Chrome 也是「Sorry, you have been blocked」，不是可解的驗證頁 |
+| 宏利 MANULIFE | 官網 Akamai「Access Denied」350 B，`requests` 403，補齊 Chrome 的請求標頭也一樣 |
 
-要收這兩家，只有「在 CI 裡裝真正的瀏覽器（Playwright）去過挑戰」一條路，
-成本高、而且隨時會被再擋一次，所以先不接。少了 62 + 47 份，前端不會有任何錯誤提示。
+**處理原則：不對抗、不繞過、不聯繫對方。** 換 UA、補標頭、無頭瀏覽器、在 CI 裝 Playwright 都試過或推算過，
+擋的是機房 IP 與自動化特徵，再加代理就是繞過對方的存取控制，不做。
+
+已經寫好但停用的設定放在 **`scraper/sources.disabled.json`**（`scrape.py` 不讀這個檔案，所以放進去等於停用）。
+要重新啟用，把那一筆搬回 `sources.json` 再單獨驗一次即可；GENERALI 那筆還需要先補 `browser` 與
+`category_ancestor_class` 兩個 v2 尚未實作的鍵。
+
+> 附帶事實：Wayback 只存這一頁 3～6 個月一次（最近 2026-12-06，可解析 62 份），而且 62 份 PDF 一份都沒入庫。
+> 所以拿存檔當「每日來源」只會得到半年新的清單、而且算不出 `sha256`、偵測不到改版——不做。
 
 ### 兩個順手改掉的行為
 
